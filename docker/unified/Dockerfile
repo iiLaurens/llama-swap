@@ -23,7 +23,7 @@ FROM nvidia/cuda:12.9.1-devel-ubuntu24.04 AS builder-base-cuda
 # just pay a first-run JIT cost and miss arch-specific kernels. Add those
 # numbers here to compile them natively, at the cost of build time in every
 # stage.
-ARG CMAKE_CUDA_ARCHITECTURES="60;61;75;86;89"
+ARG CMAKE_CUDA_ARCHITECTURES="60;61;75;86;89;120a"
 ENV DEBIAN_FRONTEND=noninteractive
 ENV CMAKE_CUDA_ARCHITECTURES=${CMAKE_CUDA_ARCHITECTURES}
 ENV CCACHE_DIR=/ccache
