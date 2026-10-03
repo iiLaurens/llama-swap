@@ -1,0 +1,119 @@
+name: publish
+
+on:
+  push:
+    branches: [main]
+    paths: ["Dockerfile"]
+  schedule:
+    - cron: "0 5 * * 1"          # weekly: pick up a new upstream llama-swap/llama.cpp tag
+  workflow_dispatch:
+    inputs:
+      llama_swap_tag:
+        description: "Base tag (v<ls>-cuda-b<llama-build>). Empty = newest upstream."
+        required: false
+        default: ""
+      docker_version:
+        description: "Docker CLI version (static binary)"
+        required: false
+        default: "29.8.2"
+      force:
+        description: "Build even if this tag is already published"
+        type: boolean
+        required: false
+        default: false
+
+permissions:
+  contents: read
+  packages: write
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Image name (lowercase, GHCR requires it)
+        id: img
+        run: echo "name=ghcr.io/${GITHUB_REPOSITORY,,}" >> "$GITHUB_OUTPUT"
+
+      # upstream publishes immutable v<llama-swap>-cuda-b<llama.cpp build> tags
+      # (the :cuda tag moves). The registry tags API paginates - walk every page.
+      - name: Resolve newest llama-swap + llama.cpp build
+        id: ls
+        env:
+          REF: ${{ github.event.inputs.llama_swap_tag || '' }}
+        run: |
+          set -euo pipefail
+          repo=mostlygeek/llama-swap
+          if [ -n "$REF" ]; then
+            tag="$REF"
+          else
+            tok=$(curl -fsSL "https://ghcr.io/token?scope=repository:${repo}:pull&service=ghcr.io" | jq -r .token)
+            all=""; last=""
+            while :; do
+              url="https://ghcr.io/v2/${repo}/tags/list?n=1000"
+              [ -n "$last" ] && url="${url}&last=${last}"
+              curl -fsSL -D /tmp/hdr -H "Authorization: Bearer ${tok}" "$url" -o /tmp/tags.json
+              all="${all}"$'\n'"$(jq -r '.tags[]?' /tmp/tags.json)"
+              last=$(sed -n 's/^[Ll]ink:.*last=\([^>&]*\).*/\1/p' /tmp/hdr | tr -d '\r' | head -1)
+              [ -n "$last" ] || break
+            done
+            tag=$(printf '%s\n' "$all" | grep -E '^v[0-9]+-cuda-b[0-9]+$' | sort -V | tail -1)
+          fi
+          [ -n "$tag" ] || { echo "::error::no versioned cuda tag found"; exit 1; }
+          echo "tag=$tag" >> "$GITHUB_OUTPUT"
+          echo "ls_ver=${tag%%-cuda-*}" >> "$GITHUB_OUTPUT"
+          echo "llama_build=${tag##*-}" >> "$GITHUB_OUTPUT"
+          echo "resolved: $tag (llama-swap ${tag%%-cuda-*}, llama.cpp ${tag##*-})"
+
+      # scheduled/manual runs skip when this exact upstream tag is already published
+      - name: Skip if already published
+        id: check
+        if: github.event_name != 'push'
+        run: |
+          set -e
+          sudo apt-get update -qq && sudo apt-get install -y -qq skopeo || true
+          target="${{ steps.img.outputs.name }}:${{ steps.ls.outputs.tag }}-docker-cli"
+          if skopeo inspect --no-tags --authfile "${HOME}/.docker/config.json" "docker://${target}" >/dev/null 2>&1 \
+             && [ "${{ github.event.inputs.force }}" != "true" ]; then
+            echo "skip=true" >> "$GITHUB_OUTPUT"
+            echo "already published: ${target}"
+          else
+            echo "skip=false" >> "$GITHUB_OUTPUT"
+          fi
+
+      - uses: docker/setup-buildx-action@v3
+
+      - name: Log in to GHCR
+        uses: docker/login-action@v3
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+
+      - name: Tags and labels
+        id: meta
+        uses: docker/metadata-action@v5
+        with:
+          images: ${{ steps.img.outputs.name }}
+          tags: |
+            type=raw,value=latest,enable={{is_default_branch}}
+            type=raw,value=${{ steps.ls.outputs.tag }}-docker-cli
+            type=raw,value=${{ steps.ls.outputs.ls_ver }}-docker-cli
+          labels: |
+            org.opencontainers.image.version=${{ steps.ls.outputs.tag }}
+            org.opencontainers.image.base.name=ghcr.io/mostlygeek/llama-swap:${{ steps.ls.outputs.tag }}
+
+      - name: Build and push
+        if: steps.check.outputs.skip != 'true'
+        uses: docker/build-push-action@v6
+        with:
+          context: .
+          push: true
+          tags: ${{ steps.meta.outputs.tags }}
+          labels: ${{ steps.meta.outputs.labels }}
+          build-args: |
+            LLAMA_SWAP_TAG=${{ steps.ls.outputs.tag }}
+            DOCKER_VERSION=${{ github.event.inputs.docker_version || '29.8.2' }}
+          cache-from: type=gha
+          cache-to: type=gha,mode=max
