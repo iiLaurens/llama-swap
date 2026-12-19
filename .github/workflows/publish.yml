@@ -3,13 +3,13 @@ name: publish
 on:
   push:
     branches: [main]
-    paths: ["Dockerfile"]
+    paths: ["Dockerfile", ".github/workflows/publish.yml"]
   schedule:
     - cron: "0 5 * * 1"          # weekly: pick up a new upstream llama-swap/llama.cpp tag
   workflow_dispatch:
     inputs:
       llama_swap_tag:
-        description: "Base tag (v<ls>-cuda-b<llama-build>). Empty = newest upstream."
+        description: "Base tag (v<ls>-cuda13-b<llama-build>). Empty = newest upstream."
         required: false
         default: ""
       docker_version:
@@ -36,8 +36,8 @@ jobs:
         id: img
         run: echo "name=ghcr.io/${GITHUB_REPOSITORY,,}" >> "$GITHUB_OUTPUT"
 
-      # upstream publishes immutable v<llama-swap>-cuda-b<llama.cpp build> tags
-      # (the :cuda tag moves). The registry tags API paginates - walk every page.
+      # upstream publishes immutable v<llama-swap>-cuda13-b<llama.cpp build> tags
+      # (the :cuda13 tag moves). The registry tags API paginates - walk every page.
       - name: Resolve newest llama-swap + llama.cpp build
         id: ls
         env:
@@ -58,13 +58,13 @@ jobs:
               last=$(sed -n 's/^[Ll]ink:.*last=\([^>&]*\).*/\1/p' /tmp/hdr | tr -d '\r' | head -1)
               [ -n "$last" ] || break
             done
-            tag=$(printf '%s\n' "$all" | grep -E '^v[0-9]+-cuda-b[0-9]+$' | sort -V | tail -1)
+            tag=$(printf '%s\n' "$all" | grep -E '^v[0-9]+-cuda13-b[0-9]+$' | sort -V | tail -1)
           fi
-          [ -n "$tag" ] || { echo "::error::no versioned cuda tag found"; exit 1; }
+          [ -n "$tag" ] || { echo "::error::no versioned cuda13 tag found"; exit 1; }
           echo "tag=$tag" >> "$GITHUB_OUTPUT"
-          echo "ls_ver=${tag%%-cuda-*}" >> "$GITHUB_OUTPUT"
+          echo "ls_ver=${tag%%-cuda13-*}" >> "$GITHUB_OUTPUT"
           echo "llama_build=${tag##*-}" >> "$GITHUB_OUTPUT"
-          echo "resolved: $tag (llama-swap ${tag%%-cuda-*}, llama.cpp ${tag##*-})"
+          echo "resolved: $tag (llama-swap ${tag%%-cuda13-*}, llama.cpp ${tag##*-})"
 
       # scheduled/manual runs skip when this exact upstream tag is already published
       - name: Skip if already published

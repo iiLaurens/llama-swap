@@ -4,7 +4,8 @@
 # The base is Ubuntu and runs as root; it already has curl + tar. We drop in the
 # static Docker CLI binary (no dockerd, no apt repo, ~70 MB) and keep the base
 # image's ENTRYPOINT/CMD untouched.
-ARG LLAMA_SWAP_TAG=cuda
+# Built from upstream's immutable v<llama-swap>-cuda13-b<llama.cpp build> tags.
+ARG LLAMA_SWAP_TAG=cuda13
 FROM ghcr.io/mostlygeek/llama-swap:${LLAMA_SWAP_TAG}
 
 ARG DOCKER_VERSION=29.8.2

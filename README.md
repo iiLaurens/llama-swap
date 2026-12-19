@@ -3,14 +3,14 @@
 Extends [`ghcr.io/mostlygeek/llama-swap`](https://github.com/mostlygeek/llama-swap) with the
 static Docker CLI so model entries can launch sibling containers.
 
-Built from upstream's immutable `v<llama-swap>-cuda-b<llama.cpp build>` tags (currently
-`v262-cuda-b11371`, i.e. llama-swap v262 + llama.cpp build b11371), resolved
-automatically from the newest one. Images:
+Built from upstream's immutable `v<llama-swap>-cuda13-b<llama.cpp build>` tags (currently
+`v284-cuda13-b13449`, i.e. llama-swap v284 + llama.cpp build b13449 on CUDA 13),
+resolved automatically from the newest one. Images:
 
 ```
 ghcr.io/iilaurens/llama-swap:latest
-ghcr.io/iilaurens/llama-swap:v262-cuda-b11371-docker-cli
-ghcr.io/iilaurens/llama-swap:v262-docker-cli
+ghcr.io/iilaurens/llama-swap:v284-cuda13-b13449-docker-cli
+ghcr.io/iilaurens/llama-swap:v284-docker-cli
 ```
 
 Note: llama.cpp's *tagged releases* are semantic (`v0.5.0`), but llama-swap images
