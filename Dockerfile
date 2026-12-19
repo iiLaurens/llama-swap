@@ -10,6 +10,9 @@ FROM ghcr.io/mostlygeek/llama-swap:${LLAMA_SWAP_TAG}
 
 ARG DOCKER_VERSION=29.8.2
 RUN set -eux; \
+    apt-get update; \
+    apt-get install -y --no-install-recommends build-essential python3-dev; \
+    rm -rf /var/lib/apt/lists/*; \
     curl -fsSL "https://download.docker.com/linux/static/stable/x86_64/docker-${DOCKER_VERSION}.tgz" -o /tmp/docker.tgz; \
     tar -xzf /tmp/docker.tgz -C /tmp; \
     install -m 0755 /tmp/docker/docker /usr/local/bin/docker; \
